@@ -5,11 +5,12 @@
 
 ②環境変数の設定(``./opt/ros/jazzy/setup.bash``など)
 
-③```ros2 run ball_detector ball_detector```とターミナルに打つ[要出典]
+③```ros2 run ball_detector ball_detector_node```とターミナルに打つ
 
-④```ros2 run ball_detector ball_detector --debug```とするとdebugモードで起動[要出典]
+④```ros2 run ball_detector ball_detector_node --debug```とするとdebugモードで起動
 
 # git clone した後に変更すべき場所
+src/main.cppの様々な部分を変えなければならない
 23行目の
 ```"/home/crs3/camera_ws/camera_ws/fry_ws/src/ball_detector/camera_calib.yml"```
 をお手元にあるcamera_calib.ymlファイルのパスに変更
