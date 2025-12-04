@@ -136,18 +136,15 @@ int main(int argc, char** argv) {
         
 
         // --- HSV範囲に基づくマスク作成 ---
-        cv::Mat mask_r1, mask_r2, mask_r, mask_b, mask_y;
+        cv::Mat mask_r1, mask_r2 ,mask_r , mask_b, mask_y;
+        
 
         cv::inRange(hsv, cv::Scalar(h_low_r, s_low_r, v_low_r), cv::Scalar(h_high_r, s_high_r, v_high_r), mask_r1);
         cv::inRange(hsv, cv::Scalar(h_low_r2, s_low_r, v_low_r), cv::Scalar(h_high_r2, s_high_r, v_high_r), mask_r2);
-        cv::bitwise_or(mask_r1, mask_r2, mask_r);
+        cv::bitwise_or(mask_r1, mask_r2, mask_r); // 赤マスクを結合
 
         cv::inRange(hsv, cv::Scalar(h_low_b, s_low_b, v_low_b), cv::Scalar(h_high_b, s_high_b, v_high_b), mask_b);
         cv::inRange(hsv, cv::Scalar(h_low_y, s_low_y, v_low_y), cv::Scalar(h_high_y, s_high_y, v_high_y), mask_y);
-
-        // --- 色ごとのマスク統合 ---
-        // cv::bitwise_or(mask_r, mask_b, mask);
-        // cv::bitwise_or(mask, mask_y, mask);
 
         // --- ノイズ除去 ---
         cv::morphologyEx(mask_r, mask_r, cv::MORPH_OPEN, cv::Mat(), cv::Point(-1,-1), 2);
@@ -173,227 +170,82 @@ int main(int argc, char** argv) {
         cv::findContours(mask_b, contours_b, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
         cv::findContours(mask_y, contours_y, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-        for (const auto& contour : contours_r) {
-            double area = cv::contourArea(contour);
-            if (area < 300 || 640 * 480 / 2 < area) continue;
-            double perimeter = cv::arcLength(contour, true);
-            double circularity = 4 * CV_PI * area / (perimeter * perimeter);
-            if (circularity < 0.7) continue;
+        std::vector<std::tuple<cv::Mat,std::string,std::vector<std::vector<cv::Point>>>> masks = {
+            std::make_tuple(mask_r, "Red", contours_r),
+            std::make_tuple(mask_b, "Blue", contours_b),
+            std::make_tuple(mask_y, "Yellow", contours_y)
+        };
 
-            cv::Moments mu = cv::moments(contour);
-            cv::Point2f center(mu.m10 / mu.m00, mu.m01 / mu.m00);
-            float radius_px;
-            cv::minEnclosingCircle(contour, center, radius_px);
+        for(const auto& m : masks){
+            for(const auto& contour : std::get<2>(m)){
+                double area = cv::contourArea(contour);
+                if (area < 300 || 640 * 480 / 2 < area) continue;
+                double perimeter = cv::arcLength(contour, true);
+                double circularity = 4 * CV_PI * area / (perimeter * perimeter);
+                if (circularity < 0.7) continue;
 
-            // === 平均色で色判定 ===
-            cv::Mat mask_contour = cv::Mat::zeros(mask.size(), CV_8UC1);
-            cv::drawContours(mask_contour, std::vector<std::vector<cv::Point>>{contour}, -1, 255, -1);
-            cv::Scalar mean_color = cv::mean(hsv, mask_contour);
-            double hue = mean_color[0];
-
-            std::string color = "red";
-
-            // --- PnP幾何モデルでカメラ座標系3D位置を算出 ---
-            double Z_cam = (fy * ball_radius_m) / radius_px;
-            double X_cam = -(center.x - cx) * Z_cam / fx;
-            double Y_cam = -(center.y - cy) * Z_cam / fy;
-
-            // --- カメラ→ロボット座標変換 ---
-            // カメラ位置・姿勢（仮定：後で変更可能）
-            double theta_x = 30.0 * M_PI / 180.0; // 下向き20度
-            double theta_y = 0.0;
-            double theta_z = 0.0;
-            double x_0 = 0; //横オフセット[m]
-            double y_0 = 0.48; //上下オフセット[m]
-            double z_0 = 0.0; //前後オフセット[m]
+                cv::Moments mu = cv::moments(contour);
+                cv::Point2f center(mu.m10 / mu.m00, mu.m01 / mu.m00);
+                float radius_px;
+                cv::minEnclosingCircle(contour, center, radius_px);
 
 
-            double X_robot_ = X_cam + x_0;
-            double Y_robot_ = Y_cam*cos(theta_x) - Z_cam*sin(theta_x) + y_0;
-            double Z_robot_ = Y_cam*sin(theta_x) + Z_cam*cos(theta_x) + z_0;
-            double X_robot = -X_robot_;
-            double Y_robot = Z_robot_;
-            double Z_robot =  Y_robot_;
-            
+                std::string color = std::get<1>(m);
 
-            // --- 結果出力 ---
-            std::cout << color << " ball: "
-                    << "Camera(XYZ)=(" << X_cam << ", " << Y_cam << ", " << Z_cam << ") "
-                    << "Robot(XYZ)=(" << X_robot << ", " << Y_robot << ", " << Z_robot << ")\n";
+                // --- PnP幾何モデルでカメラ座標系3D位置を算出 ---
+                double Z_cam = (fy * ball_radius_m) / radius_px;
+                double X_cam = -(center.x - cx) * Z_cam / fx;
+                double Y_cam = -(center.y - cy) * Z_cam / fy;
+
+                // --- カメラ→ロボット座標変換 ---
+                // カメラ位置・姿勢（仮定：後で変更可能）
+                double theta_x = 30.0 * M_PI / 180.0; // 下向き20度
+                double theta_y = 0.0;
+                double theta_z = 0.0;
+                double x_0 = 0; //横オフセット[m]
+                double y_0 = 0.48; //上下オフセット[m]
+                double z_0 = 0.0; //前後オフセット[m]
+
+
+                double X_robot_ = X_cam + x_0;
+                double Y_robot_ = Y_cam*cos(theta_x) - Z_cam*sin(theta_x) + y_0;
+                double Z_robot_ = Y_cam*sin(theta_x) + Z_cam*cos(theta_x) + z_0;
+                double X_robot = -X_robot_;
+                double Y_robot = Z_robot_;
+                double Z_robot =  Y_robot_;
+                
+
+                // --- 結果出力 ---
+                std::cout << color << " ball: "
+                        << "Camera(XYZ)=(" << X_cam << ", " << Y_cam << ", " << Z_cam << ") "
+                        << "Robot(XYZ)=(" << X_robot << ", " << Y_robot << ", " << Z_robot << ")\n";
 
 
 
-            // === 結果表示 ===
+                // === 結果表示 ===
 
-            if(debug_mode){
-                cv::circle(und, center, (int)radius_px, cv::Scalar(0, 255, 0), 2);
-                cv::putText(und, color, center + cv::Point2f(5, -5),
-                            cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 255, 255), 2);
+                if(debug_mode){
+                    cv::circle(und, center, (int)radius_px, cv::Scalar(0, 255, 0), 2);
+                    cv::putText(und, color, center + cv::Point2f(5, -5),
+                                cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 255, 255), 2);
+                }
+
+
+                // === ROS2送信 ===
+                ball_detector::msg::Ball msg;
+                msg.header.stamp = node->now();
+                msg.header.frame_id = "robot_base";
+                
+                msg.position.x = X_robot;
+                msg.position.y = Y_robot;
+                msg.position.z = Z_robot;
+                
+                msg.color = color;  // "red" / "blue" / "yellow"
+                
+                pub->publish(msg);
+                
             }
-
-
-            // === ROS2送信 ===
-            ball_detector::msg::Ball msg;
-            msg.header.stamp = node->now();
-            msg.header.frame_id = "robot_base";
-            
-            msg.position.x = X_robot;
-            msg.position.y = Y_robot;
-            msg.position.z = Z_robot;
-            
-            msg.color = color;  // "red" / "blue" / "yellow"
-            
-            pub->publish(msg);
-            
         }
-        for (const auto& contour : contours_b) {
-            double area = cv::contourArea(contour);
-            if (area < 300 || 640 * 480 / 2 < area) continue;
-            double perimeter = cv::arcLength(contour, true);
-            double circularity = 4 * CV_PI * area / (perimeter * perimeter);
-            if (circularity < 0.7) continue;
-
-            cv::Moments mu = cv::moments(contour);
-            cv::Point2f center(mu.m10 / mu.m00, mu.m01 / mu.m00);
-            float radius_px;
-            cv::minEnclosingCircle(contour, center, radius_px);
-
-            // === 平均色で色判定 ===
-            cv::Mat mask_contour = cv::Mat::zeros(mask.size(), CV_8UC1);
-            cv::drawContours(mask_contour, std::vector<std::vector<cv::Point>>{contour}, -1, 255, -1);
-            cv::Scalar mean_color = cv::mean(hsv, mask_contour);
-            double hue = mean_color[0];
-
-            std::string color = "blue";
-
-            // --- PnP幾何モデルでカメラ座標系3D位置を算出 ---
-            double Z_cam = (fy * ball_radius_m) / radius_px;
-            double X_cam = -(center.x - cx) * Z_cam / fx;
-            double Y_cam = -(center.y - cy) * Z_cam / fy;
-
-            // --- カメラ→ロボット座標変換 ---
-            // カメラ位置・姿勢（仮定：後で変更可能）
-            double theta_x = 30.0 * M_PI / 180.0; // 下向き20度
-            double theta_y = 0.0;
-            double theta_z = 0.0;
-            double x_0 = 0; //横オフセット[m]
-            double y_0 = 0.48; //上下オフセット[m]
-            double z_0 = 0.0; //前後オフセット[m]
-
-
-            double X_robot_ = X_cam + x_0;
-            double Y_robot_ = Y_cam*cos(theta_x) - Z_cam*sin(theta_x) + y_0;
-            double Z_robot_ = Y_cam*sin(theta_x) + Z_cam*cos(theta_x) + z_0;
-            double X_robot = -X_robot_;
-            double Y_robot = Z_robot_;
-            double Z_robot =  Y_robot_;
-            
-
-            // --- 結果出力 ---
-            std::cout << color << " ball: "
-                    << "Camera(XYZ)=(" << X_cam << ", " << Y_cam << ", " << Z_cam << ") "
-                    << "Robot(XYZ)=(" << X_robot << ", " << Y_robot << ", " << Z_robot << ")\n";
-
-
-
-            // === 結果表示 ===
-
-            if(debug_mode){
-                cv::circle(und, center, (int)radius_px, cv::Scalar(0, 255, 0), 2);
-                cv::putText(und, color, center + cv::Point2f(5, -5),
-                            cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 255, 255), 2);
-            }
-
-
-            // === ROS2送信 ===
-            ball_detector::msg::Ball msg;
-            msg.header.stamp = node->now();
-            msg.header.frame_id = "robot_base";
-            
-            msg.position.x = X_robot;
-            msg.position.y = Y_robot;
-            msg.position.z = Z_robot;
-            
-            msg.color = color;  // "red" / "blue" / "yellow"
-            
-            pub->publish(msg);
-            
-        }
-        for (const auto& contour : contours_y) {
-            double area = cv::contourArea(contour);
-            if (area < 300 || 640 * 480 / 2 < area) continue;
-            double perimeter = cv::arcLength(contour, true);
-            double circularity = 4 * CV_PI * area / (perimeter * perimeter);
-            if (circularity < 0.7) continue;
-
-            cv::Moments mu = cv::moments(contour);
-            cv::Point2f center(mu.m10 / mu.m00, mu.m01 / mu.m00);
-            float radius_px;
-            cv::minEnclosingCircle(contour, center, radius_px);
-
-            // === 平均色で色判定 ===
-            cv::Mat mask_contour = cv::Mat::zeros(mask.size(), CV_8UC1);
-            cv::drawContours(mask_contour, std::vector<std::vector<cv::Point>>{contour}, -1, 255, -1);
-            cv::Scalar mean_color = cv::mean(hsv, mask_contour);
-            double hue = mean_color[0];
-
-            std::string color = "yellow";
-
-            // --- PnP幾何モデルでカメラ座標系3D位置を算出 ---
-            double Z_cam = (fy * ball_radius_m) / radius_px;
-            double X_cam = -(center.x - cx) * Z_cam / fx;
-            double Y_cam = -(center.y - cy) * Z_cam / fy;
-
-            // --- カメラ→ロボット座標変換 ---
-            // カメラ位置・姿勢（仮定：後で変更可能）
-            double theta_x = 30.0 * M_PI / 180.0; // 下向き20度
-            double theta_y = 0.0;
-            double theta_z = 0.0;
-            double x_0 = 0; //横オフセット[m]
-            double y_0 = 0.48; //上下オフセット[m]
-            double z_0 = 0.0; //前後オフセット[m]
-
-
-            double X_robot_ = X_cam + x_0;
-            double Y_robot_ = Y_cam*cos(theta_x) - Z_cam*sin(theta_x) + y_0;
-            double Z_robot_ = Y_cam*sin(theta_x) + Z_cam*cos(theta_x) + z_0;
-            double X_robot = -X_robot_;
-            double Y_robot = Z_robot_;
-            double Z_robot =  Y_robot_;
-            
-
-            // --- 結果出力 ---
-            std::cout << color << " ball: "
-                    << "Camera(XYZ)=(" << X_cam << ", " << Y_cam << ", " << Z_cam << ") "
-                    << "Robot(XYZ)=(" << X_robot << ", " << Y_robot << ", " << Z_robot << ")\n";
-
-
-
-            // === 結果表示 ===
-
-            if(debug_mode){
-                cv::circle(und, center, (int)radius_px, cv::Scalar(0, 255, 0), 2);
-                cv::putText(und, color, center + cv::Point2f(5, -5),
-                            cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(255, 255, 255), 2);
-            }
-
-
-            // === ROS2送信 ===
-            ball_detector::msg::Ball msg;
-            msg.header.stamp = node->now();
-            msg.header.frame_id = "robot_base";
-
-            msg.position.x = X_robot;
-            msg.position.y = Y_robot;
-            msg.position.z = Z_robot;
-
-            msg.color = color;  // "red" / "blue" / "yellow"
-
-            pub->publish(msg);
-
-        }
-
-
         if(debug_mode){
             cv::imshow("undistorted", und);
         }
