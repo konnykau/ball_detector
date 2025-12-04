@@ -199,7 +199,7 @@ int main(int argc, char** argv) {
 
                 // --- カメラ→ロボット座標変換 ---
                 // カメラ位置・姿勢（仮定：後で変更可能）
-                double theta_x = 30.0 * M_PI / 180.0; // 下向き20度
+                double theta_x = 30.0 * M_PI / 180.0; // 下向き30度
                 double theta_y = 0.0;
                 double theta_z = 0.0;
                 double x_0 = 0; //横オフセット[m]
