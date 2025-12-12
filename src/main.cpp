@@ -8,14 +8,22 @@
 
 using namespace std;
 
+bool windowExists(const std::string& name)
+{
+    double prop = cv::getWindowProperty(name, cv::WND_PROP_VISIBLE);
+    RCLCPP_INFO(rclcpp::get_logger("ball_detector"), "%s window exists: %d", name.c_str(), (prop >= 0));
+    return (prop >= 0);  // -1 のときはウィンドウが存在しない
+}
+
 int main(int argc, char** argv) {
-    bool debug_mode = false;
+    bool debug_mode = true;
 
     for (int i = 1; i < argc; i++) {
-        if (std::string(argv[i]) == "--debug") {
-            debug_mode = true;
+        if (std::string(argv[i]) == "--nondebug") {
+            debug_mode = false;
         }
     }
+
 
     rclcpp::init(argc, argv);
     rclcpp::Logger logger_ = rclcpp::get_logger("ball_detector");
@@ -23,10 +31,12 @@ int main(int argc, char** argv) {
     auto node = rclcpp::Node::make_shared("ball_publisher");
     auto pub = node->create_publisher<ball_detector::msg::Ball>("/ball_position", 10);
     RCLCPP_INFO(logger_, "Publisher created.");
+    // auto debug_param = node->declare_parameter<bool>("debug", false);
+    // bool debug_mode = debug_param;
 
     // === カメラパラメータ読み込み ===
 
-    cv::FileStorage fs("/home/crs3/camera_ws/camera_ws/fry_ws/src/ball_detector/camera_calib.yml", cv::FileStorage::READ);
+    cv::FileStorage fs("/home/mihiro/camera_ws/ball_detector/camera_calib.yml", cv::FileStorage::READ);
     //後で変えてね
 
     if (!fs.isOpened()) {
@@ -54,7 +64,7 @@ int main(int argc, char** argv) {
 
     // === カメラ設定 ===
 
-    cv::VideoCapture cap("/dev/video0", cv::CAP_V4L2);
+     cv::VideoCapture cap("http://172.29.208.1:8080/video",cv::CAP_FFMPEG);//自宅PC
 
     if (!cap.isOpened()) {
         RCLCPP_ERROR(logger_, "Failed to open video stream!");
@@ -95,40 +105,42 @@ int main(int argc, char** argv) {
 
         if(debug_mode){
             if (!trackbar_initialized) {
-                cv::namedWindow("mask_r", cv::WINDOW_NORMAL);
-                cv::resizeWindow("mask_r", 480, 360);
-                cv::namedWindow("mask_b", cv::WINDOW_NORMAL);
-                cv::resizeWindow("mask_b", 480, 360);
-                cv::namedWindow("mask_y", cv::WINDOW_NORMAL);
-                cv::resizeWindow("mask_y", 480, 360);
-    
+                cv::destroyAllWindows();
+                cv::waitKey(1000); 
+                do{
+                    cv::namedWindow("result", cv::WINDOW_NORMAL);
+                    cv::waitKey(1000);
+                }while(!windowExists("result"));
+                
+                
+                cv::resizeWindow("result", 1920, 1080);
                 // 赤1
-                cv::createTrackbar("R1_H_low", "mask_r", &h_low_r, 179);
-                cv::createTrackbar("R1_H_high", "mask_r", &h_high_r, 179);
-                cv::createTrackbar("R_S_low", "mask_r", &s_low_r, 255);
-                cv::createTrackbar("R_S_high", "mask_r", &s_high_r, 255);
-                cv::createTrackbar("R_V_low", "mask_r", &v_low_r, 255);
-                cv::createTrackbar("R_V_high", "mask_r", &v_high_r, 255);
+                cv::createTrackbar("R1_H_low", "result", &h_low_r, 179);
+                cv::createTrackbar("R1_H_high", "result", &h_high_r, 179);
+                cv::createTrackbar("R_S_low", "result", &s_low_r, 255);
+                cv::createTrackbar("R_S_high", "result", &s_high_r, 255);
+                cv::createTrackbar("R_V_low", "result", &v_low_r, 255);
+                cv::createTrackbar("R_V_high", "result", &v_high_r, 255);
     
                 // 赤2
-                cv::createTrackbar("R2_H_low", "mask_r", &h_low_r2, 179);
-                cv::createTrackbar("R2_H_high", "mask_r", &h_high_r2, 179);
+                cv::createTrackbar("R2_H_low", "result", &h_low_r2, 179);
+                cv::createTrackbar("R2_H_high", "result", &h_high_r2, 179);
     
                 // 青
-                cv::createTrackbar("B_H_low", "mask_b", &h_low_b, 179);
-                cv::createTrackbar("B_H_high", "mask_b", &h_high_b, 179);
-                cv::createTrackbar("B_S_low", "mask_b", &s_low_b, 255);
-                cv::createTrackbar("B_S_high", "mask_b", &s_high_b, 255);
-                cv::createTrackbar("B_V_low", "mask_b", &v_low_b, 255);
-                cv::createTrackbar("B_V_high", "mask_b", &v_high_b, 255);
+                cv::createTrackbar("B_H_low", "result", &h_low_b, 179);
+                cv::createTrackbar("B_H_high", "result", &h_high_b, 179);
+                cv::createTrackbar("B_S_low", "result", &s_low_b, 255);
+                cv::createTrackbar("B_S_high", "result", &s_high_b, 255);
+                cv::createTrackbar("B_V_low", "result", &v_low_b, 255);
+                cv::createTrackbar("B_V_high", "result", &v_high_b, 255);
     
                 // 黄
-                cv::createTrackbar("Y_H_low", "mask_y", &h_low_y, 179);
-                cv::createTrackbar("Y_H_high", "mask_y", &h_high_y, 179);
-                cv::createTrackbar("Y_S_low", "mask_y", &s_low_y, 255);
-                cv::createTrackbar("Y_S_high", "mask_y", &s_high_y, 255);
-                cv::createTrackbar("Y_V_low", "mask_y", &v_low_y, 255);
-                cv::createTrackbar("Y_V_high", "mask_y", &v_high_y, 255);
+                cv::createTrackbar("Y_H_low", "result", &h_low_y, 179);
+                cv::createTrackbar("Y_H_high", "result", &h_high_y, 179);
+                cv::createTrackbar("Y_S_low", "result", &s_low_y, 255);
+                cv::createTrackbar("Y_S_high", "result", &s_high_y, 255);
+                cv::createTrackbar("Y_V_low", "result", &v_low_y, 255);
+                cv::createTrackbar("Y_V_high", "result", &v_high_y, 255);
     
                 trackbar_initialized = true;
             }
@@ -158,9 +170,9 @@ int main(int argc, char** argv) {
 
         // --- 確認用ウィンドウ ---
         if(debug_mode){
-            cv::imshow("mask_r", mask_r);
-            cv::imshow("mask_b", mask_b);
-            cv::imshow("mask_y", mask_y);
+            // cv::imshow("mask_r", mask_r);
+            // cv::imshow("mask_b", mask_b);
+            // cv::imshow("mask_y", mask_y);
         }
         
 
@@ -171,9 +183,9 @@ int main(int argc, char** argv) {
         cv::findContours(mask_y, contours_y, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
         std::vector<std::tuple<cv::Mat,std::string,std::vector<std::vector<cv::Point>>>> masks = {
-            std::make_tuple(mask_r, "Red", contours_r),
-            std::make_tuple(mask_b, "Blue", contours_b),
-            std::make_tuple(mask_y, "Yellow", contours_y)
+            std::make_tuple(mask_r, "red", contours_r),
+            std::make_tuple(mask_b, "blue", contours_b),
+            std::make_tuple(mask_y, "yellow", contours_y)
         };
 
         for(const auto& m : masks){
@@ -247,7 +259,54 @@ int main(int argc, char** argv) {
             }
         }
         if(debug_mode){
-            cv::imshow("undistorted", und);
+            if (mask_r.channels() == 1) cv::cvtColor(mask_r, mask_r, cv::COLOR_GRAY2BGR);
+            if (mask_b.channels() == 1) cv::cvtColor(mask_b, mask_b, cv::COLOR_GRAY2BGR);
+            if (mask_y.channels() == 1) cv::cvtColor(mask_y, mask_y, cv::COLOR_GRAY2BGR);
+            if (und.channels() == 1) cv::cvtColor(und, und, cv::COLOR_GRAY2BGR);
+
+
+            cv::Size size(320, 240);
+            cv::resize(mask_r, mask_r, size);
+            cv::resize(mask_b, mask_b, size);
+            cv::resize(mask_y, mask_y, size);
+            cv::resize(und, und, size);
+
+            int w = size.width;
+            int h = size.height;
+
+            // 区切り線の太さ
+            int lineThickness = 3;
+
+            // 最終画像のサイズ（線の分も足す）
+            cv::Mat canvas(h * 2 + lineThickness,  // 2段 + 横線
+                        w * 2 + lineThickness,  // 2列 + 縦線
+                        CV_8UC3,
+                        cv::Scalar(0, 0, 0));   // 背景色（黒）
+
+            // --- 画像を貼り付ける ---
+            und.copyTo(canvas(cv::Rect(0, 0, w, h)));
+            mask_r.copyTo(canvas(cv::Rect(w + lineThickness, 0, w, h)));
+            mask_b.copyTo(canvas(cv::Rect(0, h + lineThickness, w, h)));
+            mask_y.copyTo(canvas(cv::Rect(w + lineThickness, h + lineThickness, w, h)));
+
+            // --- 区切り線（白） ---
+            cv::line(canvas, {w, 0}, {w, canvas.rows}, cv::Scalar(255,0,0), lineThickness);  // 縦線
+            cv::line(canvas, {0, h}, {canvas.cols, h}, cv::Scalar(255,0,0), lineThickness);  // 横線
+
+            // --- ラベル（名前）を付ける ---
+            cv::putText(canvas, "und", {10, 30},
+                        cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+
+            cv::putText(canvas, "mask_r", {w + lineThickness + 10, 30},
+                        cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+
+            cv::putText(canvas, "mask_b", {10, h + lineThickness + 30},
+                        cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+
+            cv::putText(canvas, "mask_y", {w + lineThickness + 10, h + lineThickness + 30},
+                        cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(255, 255, 255), 2);
+
+            cv::imshow("result", canvas);
         }
         
         if (cv::waitKey(1) == 'q') break;

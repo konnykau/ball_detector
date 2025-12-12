@@ -11,6 +11,7 @@ find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
+find_package(visualization_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/Ball.msg"
@@ -27,11 +28,30 @@ find_package(OpenCV REQUIRED)
 add_executable(ball_detector_node src/main.cpp)
 ament_target_dependencies(ball_detector_node rclcpp geometry_msgs)
 target_link_libraries(ball_detector_node ${OpenCV_LIBS})
-# rosidl_target_interfaces(ball_detector_node ${PROJECT_NAME} "rosidl_typesupport_cpp")
 rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} "rosidl_typesupport_cpp")
 target_link_libraries(ball_detector_node ${cpp_typesupport_target} ${OpenCV_LIBS})
 
 install(FILES camera_calib.yml DESTINATION share/${PROJECT_NAME})
+
+install(DIRECTORY
+  launch
+  DESTINATION share/${PROJECT_NAME}
+)
+
+# --- ボール色マーカーノード ---
+add_executable(ball_color_marker_node src/ball_color_marker_node.cpp)
+
+ament_target_dependencies(ball_color_marker_node
+    rclcpp
+    visualization_msgs
+)
+
+install(TARGETS ball_color_marker_node
+    DESTINATION lib/${PROJECT_NAME})
+
+rosidl_target_interfaces(ball_color_marker_node
+  ${PROJECT_NAME} "rosidl_typesupport_cpp")
+target_link_libraries(ball_color_marker_node ${cpp_typesupport_target})
 
 # --- インストール設定 ---
 install(TARGETS
